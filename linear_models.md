@@ -21122,3 +21122,131 @@ nyc_airbnb |>
     ## (`stat_ydensity()`).
 
 ![](linear_models_files/figure-gfm/unnamed-chunk-7-1.png)<!-- -->
+
+## hyp test
+
+``` r
+broom::tidy(fit2) |>
+  mutate(term = str_replace(term, "borough", "Borough: ")) |>
+  knitr::kable(digits = 3)
+```
+
+| term              | estimate | std.error | statistic | p.value |
+|:------------------|---------:|----------:|----------:|--------:|
+| (Intercept)       |   19.839 |    12.189 |     1.628 |   0.104 |
+| stars             |   31.990 |     2.527 |    12.657 |   0.000 |
+| Borough: Brooklyn |  -49.754 |     2.235 |   -22.262 |   0.000 |
+| Borough: Queens   |  -77.048 |     3.727 |   -20.675 |   0.000 |
+| Borough: Bronx    |  -90.254 |     8.567 |   -10.534 |   0.000 |
+
+try testing nested models
+
+``` r
+fit2_null = lm(price ~ stars, data = nyc_airbnb)
+fit2_alt = lm(price~stars + borough, data = nyc_airbnb)
+
+anova(fit2_null, fit2_alt)
+```
+
+    ## Analysis of Variance Table
+    ## 
+    ## Model 1: price ~ stars
+    ## Model 2: price ~ stars + borough
+    ##   Res.Df        RSS Df Sum of Sq      F    Pr(>F)    
+    ## 1  30528 1030861841                                  
+    ## 2  30525 1005601724  3  25260117 255.59 < 2.2e-16 ***
+    ## ---
+    ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+## nesting data
+
+``` r
+nyc_airbnb |> 
+  lm(price ~ stars * borough + room_type * borough, data = _) |> 
+  broom::tidy() |> 
+  knitr::kable(digits = 3)
+```
+
+| term                                   | estimate | std.error | statistic | p.value |
+|:---------------------------------------|---------:|----------:|----------:|--------:|
+| (Intercept)                            |   90.067 |    75.406 |     1.194 |   0.232 |
+| stars                                  |    4.446 |    16.633 |     0.267 |   0.789 |
+| boroughBrooklyn                        |  -20.439 |    77.117 |    -0.265 |   0.791 |
+| boroughManhattan                       |    5.627 |    77.808 |     0.072 |   0.942 |
+| boroughQueens                          |    1.509 |    83.501 |     0.018 |   0.986 |
+| room_typePrivate room                  |  -52.915 |    17.751 |    -2.981 |   0.003 |
+| room_typeShared room                   |  -70.547 |    41.551 |    -1.698 |   0.090 |
+| stars:boroughBrooklyn                  |   16.525 |    16.982 |     0.973 |   0.331 |
+| stars:boroughManhattan                 |   22.664 |    17.099 |     1.325 |   0.185 |
+| stars:boroughQueens                    |    5.208 |    18.272 |     0.285 |   0.776 |
+| boroughBrooklyn:room_typePrivate room  |  -39.308 |    18.024 |    -2.181 |   0.029 |
+| boroughManhattan:room_typePrivate room |  -71.273 |    18.002 |    -3.959 |   0.000 |
+| boroughQueens:room_typePrivate room    |  -16.341 |    19.020 |    -0.859 |   0.390 |
+| boroughBrooklyn:room_typeShared room   |  -35.292 |    42.942 |    -0.822 |   0.411 |
+| boroughManhattan:room_typeShared room  |  -83.089 |    42.451 |    -1.957 |   0.050 |
+| boroughQueens:room_typeShared room     |  -24.427 |    44.399 |    -0.550 |   0.582 |
+
+what if I want to know what’s happening in manhattan?
+
+``` r
+nyc_airbnb |>
+  filter(borough == "Manhattan") |>
+  lm(price ~ stars + room_type, data = _) |> 
+  broom::tidy()
+```
+
+    ## # A tibble: 4 × 5
+    ##   term                  estimate std.error statistic   p.value
+    ##   <chr>                    <dbl>     <dbl>     <dbl>     <dbl>
+    ## 1 (Intercept)               95.7     22.2       4.31 1.62e-  5
+    ## 2 stars                     27.1      4.59      5.91 3.45e-  9
+    ## 3 room_typePrivate room   -124.       3.46    -35.8  9.40e-270
+    ## 4 room_typeShared room    -154.      10.1     -15.3  2.47e- 52
+
+``` r
+nyc_airbnb |>
+  filter(borough == "Bronx") |>
+  lm(price ~ stars + room_type, data = _) |> 
+  broom::tidy()
+```
+
+    ## # A tibble: 4 × 5
+    ##   term                  estimate std.error statistic  p.value
+    ##   <chr>                    <dbl>     <dbl>     <dbl>    <dbl>
+    ## 1 (Intercept)              90.1      15.2       5.94 5.73e- 9
+    ## 2 stars                     4.45      3.35      1.33 1.85e- 1
+    ## 3 room_typePrivate room   -52.9       3.57    -14.8  6.21e-41
+    ## 4 room_typeShared room    -70.5       8.36     -8.44 4.16e-16
+
+lets fix this iteration
+
+``` r
+airbnb_lm = function(data){
+  
+  lm(price ~ stars + room_type, data = data)
+}
+```
+
+``` r
+nyc_airbnb |> 
+  nest(datasets = -borough) |>
+  mutate(
+    fits = map(datasets, airbnb_lm),
+    results = map(fits, broom::tidy)
+  ) |>
+  select(-datasets, -fits) |>
+  unnest(results) |>
+  select(borough, term, estimate) |>
+  pivot_wider(
+    names_from = term,
+    values_from = estimate
+  )
+```
+
+    ## # A tibble: 4 × 5
+    ##   borough   `(Intercept)` stars `room_typePrivate room` `room_typeShared room`
+    ##   <chr>             <dbl> <dbl>                   <dbl>                  <dbl>
+    ## 1 Bronx              90.1  4.45                   -52.9                  -70.5
+    ## 2 Queens             91.6  9.65                   -69.3                  -95.0
+    ## 3 Brooklyn           69.6 21.0                    -92.2                 -106. 
+    ## 4 Manhattan          95.7 27.1                   -124.                  -154.
