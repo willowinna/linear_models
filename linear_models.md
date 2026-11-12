@@ -21250,3 +21250,89 @@ nyc_airbnb |>
     ## 2 Queens             91.6  9.65                   -69.3                  -95.0
     ## 3 Brooklyn           69.6 21.0                    -92.2                 -106. 
     ## 4 Manhattan          95.7 27.1                   -124.                  -154.
+
+``` r
+nyc_airbnb |> 
+  nest(datasets = -borough) |>
+  mutate(
+    fits = map(datasets, \(data) lm(price ~ stars + room_type, data = data)),
+    results = map(fits, broom::tidy)
+  ) |>
+  select(-datasets, -fits) |>
+  unnest(results) |>
+  select(borough, term, estimate) |>
+  pivot_wider(
+    names_from = term,
+    values_from = estimate
+  )
+```
+
+    ## # A tibble: 4 × 5
+    ##   borough   `(Intercept)` stars `room_typePrivate room` `room_typeShared room`
+    ##   <chr>             <dbl> <dbl>                   <dbl>                  <dbl>
+    ## 1 Bronx              90.1  4.45                   -52.9                  -70.5
+    ## 2 Queens             91.6  9.65                   -69.3                  -95.0
+    ## 3 Brooklyn           69.6 21.0                    -92.2                 -106. 
+    ## 4 Manhattan          95.7 27.1                   -124.                  -154.
+
+``` r
+nyc_airbnb |>
+  filter(borough == "Manhattan") |>
+  nest(datasets = -neighborhood) |>
+  mutate(
+    fits = map(datasets, \(df) lm(price ~ stars + room_type, data = df)),
+    results = map(fits, broom::tidy)
+  ) |>
+  select(neighborhood, results) |>
+  unnest(results) |>
+  filter(term == "room_typePrivate room") |>
+  ggplot(aes(x = neighborhood, y = estimate)) +
+  geom_point() +
+  theme(axis.text.x = element_text(angle = 80, hjust = 1))
+```
+
+![](linear_models_files/figure-gfm/unnamed-chunk-15-1.png)<!-- -->
+
+## Logistic regression
+
+import the WP homocide data
+
+``` r
+baltimore_df = 
+  read_csv("data/homicide-data.csv") |> 
+  filter(city == "Baltimore") |> 
+  mutate(
+    resolved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age)) 
+```
+
+    ## Rows: 52179 Columns: 12
+    ## ── Column specification ────────────────────────────────────────────────────────
+    ## Delimiter: ","
+    ## chr (9): uid, victim_last, victim_first, victim_race, victim_age, victim_sex...
+    ## dbl (3): reported_date, lat, lon
+    ## 
+    ## ℹ Use `spec()` to retrieve the full column specification for this data.
+    ## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.
+
+``` r
+fit_log = 
+  baltimore_df |>
+  mutate(victim_race = fct_infreq(victim_race)) |>
+  glm(resolved ~victim_age + victim_race, data = _, family = binomial())
+
+fit_log |>
+  broom::tidy() |>
+  mutate(OR = exp(estimate)) |>
+  select(term, OR, estimate, p.value) |>
+  knitr::kable(digits = 3)
+```
+
+| term                |    OR | estimate | p.value |
+|:--------------------|------:|---------:|--------:|
+| (Intercept)         | 0.612 |   -0.491 |   0.000 |
+| victim_age          | 0.994 |   -0.006 |   0.059 |
+| victim_raceWhite    | 2.791 |    1.026 |   0.000 |
+| victim_raceHispanic | 1.780 |    0.577 |   0.032 |
+| victim_raceAsian    | 3.557 |    1.269 |   0.044 |
+| victim_raceOther    | 0.998 |   -0.002 |   0.998 |

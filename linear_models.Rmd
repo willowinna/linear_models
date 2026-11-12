@@ -150,3 +150,62 @@ nyc_airbnb |>
   )
 ```
 
+```{r}
+nyc_airbnb |> 
+  nest(datasets = -borough) |>
+  mutate(
+    fits = map(datasets, \(data) lm(price ~ stars + room_type, data = data)),
+    results = map(fits, broom::tidy)
+  ) |>
+  select(-datasets, -fits) |>
+  unnest(results) |>
+  select(borough, term, estimate) |>
+  pivot_wider(
+    names_from = term,
+    values_from = estimate
+  )
+```
+
+```{r}
+nyc_airbnb |>
+  filter(borough == "Manhattan") |>
+  nest(datasets = -neighborhood) |>
+  mutate(
+    fits = map(datasets, \(df) lm(price ~ stars + room_type, data = df)),
+    results = map(fits, broom::tidy)
+  ) |>
+  select(neighborhood, results) |>
+  unnest(results) |>
+  filter(term == "room_typePrivate room") |>
+  ggplot(aes(x = neighborhood, y = estimate)) +
+  geom_point() +
+  theme(axis.text.x = element_text(angle = 80, hjust = 1))
+  
+```
+
+## Logistic regression
+
+import the WP homocide data
+
+```{r}
+baltimore_df = 
+  read_csv("data/homicide-data.csv") |> 
+  filter(city == "Baltimore") |> 
+  mutate(
+    resolved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age)) 
+```
+
+```{r}
+fit_log = 
+  baltimore_df |>
+  mutate(victim_race = fct_infreq(victim_race)) |>
+  glm(resolved ~victim_age + victim_race, data = _, family = binomial())
+
+fit_log |>
+  broom::tidy() |>
+  mutate(OR = exp(estimate)) |>
+  select(term, OR, estimate, p.value) |>
+  knitr::kable(digits = 3)
+```
+
