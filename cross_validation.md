@@ -91,16 +91,77 @@ do a model comparison
 rmse(linear_mod, test_df)
 ```
 
-    ## [1] 0.1293869
+    ## [1] 0.1408523
 
 ``` r
 rmse(smooth_mod, test_df)
 ```
 
-    ## [1] 0.07509777
+    ## [1] 0.0822919
 
 ``` r
 rmse(wiggly_mod, test_df)
 ```
 
-    ## [1] 0.08100983
+    ## [1] 0.09250232
+
+## Repeat a bunch of times
+
+use some nice tool
+
+``` r
+#random training dataset
+cv_df = 
+  crossv_mc(lidar_df, 100)
+
+cv_df |>
+  pull(train) |>
+  nth(2)
+```
+
+    ## <resample [176 x 3]> 1, 3, 4, 5, 6, 8, 9, 12, 13, 14, ...
+
+``` r
+cv_df = 
+  crossv_mc(lidar_df, 100) |>
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble)
+  )
+```
+
+fit some moedel and get some rmse
+
+``` r
+rmse_comp = function(model, dataset){
+  
+  rmse(model, dataset)
+  
+  
+}
+```
+
+``` r
+cv_df |>
+  mutate(
+    linear_fit = map(train, \(df) lm(logratio ~ range, data = df)), 
+    smooth_fit = map(train, \(df) gam(logratio ~ s(range), data = df)), 
+    wiggly_fit = map(train, \(df) gam(logratio ~ s(range, k = 30), sp = 10e-6, data = df))
+  ) |>
+  mutate(
+    rmse_linear = map2_dbl(linear_fit, test, rmse),
+    rmse_smooth = map2_dbl(smooth_fit, test, rmse),
+    rmse_wiggly = map2_dbl(wiggly_fit, test, rmse)
+  ) |>
+  select(starts_with("rmse_")) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    names_prefix = "rmse_",
+    values_to = "rmse"
+  ) |>
+  ggplot(aes(x = model, y = rmse)) +
+  geom_violin()
+```
+
+![](cross_validation_files/figure-gfm/unnamed-chunk-11-1.png)<!-- -->
