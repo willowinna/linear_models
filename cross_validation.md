@@ -91,19 +91,19 @@ do a model comparison
 rmse(linear_mod, test_df)
 ```
 
-    ## [1] 0.1408523
+    ## [1] 0.1349109
 
 ``` r
 rmse(smooth_mod, test_df)
 ```
 
-    ## [1] 0.0822919
+    ## [1] 0.07916958
 
 ``` r
 rmse(wiggly_mod, test_df)
 ```
 
-    ## [1] 0.09250232
+    ## [1] 0.08327373
 
 ## Repeat a bunch of times
 
@@ -119,7 +119,7 @@ cv_df |>
   nth(2)
 ```
 
-    ## <resample [176 x 3]> 1, 3, 4, 5, 6, 8, 9, 12, 13, 14, ...
+    ## <resample [176 x 3]> 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, ...
 
 ``` r
 cv_df = 
@@ -165,3 +165,77 @@ cv_df |>
 ```
 
 ![](cross_validation_files/figure-gfm/unnamed-chunk-11-1.png)<!-- -->
+
+## Child growth
+
+``` r
+growth_df  = read_csv("./data/nepalese_children.csv") |>
+  mutate(
+    weight_ch7 = (weight > 7) * (weight - 7),
+    id = row_number()
+  )
+```
+
+    ## Rows: 2705 Columns: 5
+    ## ── Column specification ────────────────────────────────────────────────────────
+    ## Delimiter: ","
+    ## dbl (5): age, sex, weight, height, armc
+    ## 
+    ## ℹ Use `spec()` to retrieve the full column specification for this data.
+    ## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.
+
+``` r
+train_df2 = sample_frac(growth_df, size = 0.8)
+
+test_df2 = anti_join(growth_df, train_df, by = "id")
+```
+
+``` r
+linear_fit = lm(armc ~ weight, data = growth_df)
+pwl_fit = lm(armc~ weight + weight_ch7, data = growth_df)
+smooth = gam(armc ~ s(weight), data = growth_df)
+
+train_df2 |>
+  add_predictions(pwl_fit) |>
+  ggplot(aes(x = weight, y = armc)) +
+  geom_point() +
+  geom_line(aes(y = pred), colour = "red")
+```
+
+![](cross_validation_files/figure-gfm/unnamed-chunk-14-1.png)<!-- -->
+
+``` r
+growth_df = 
+  crossv_mc(growth_df, 100) |>
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble)
+  )
+```
+
+- repeat cv stuff
+
+``` r
+growth_df |>
+  mutate(
+    linear_fit = map(train, \(df) lm(armc ~ weight, data = df)), 
+    pwl_fit = map(train, \(df) lm(armc ~ weight + weight_ch7, data = df)), 
+    smooth_fit = map(train, \(df) gam(armc ~ s(weight), sp = 10e-6, data = df))
+  ) |>
+  mutate(
+    rmse_linear = map2_dbl(linear_fit, test, rmse),
+    rmse_pwl = map2_dbl(pwl_fit, test, rmse),
+    rmse_smooth = map2_dbl(smooth_fit, test, rmse)
+  ) |>
+  select(starts_with("rmse_")) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    names_prefix = "rmse_",
+    values_to = "rmse"
+  ) |>
+  ggplot(aes(x = model, y = rmse)) +
+  geom_violin()
+```
+
+![](cross_validation_files/figure-gfm/unnamed-chunk-16-1.png)<!-- -->
